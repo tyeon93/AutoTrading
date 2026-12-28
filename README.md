@@ -17,10 +17,10 @@ Windows 탐색기에서 **관리센터.html**을 Chrome 또는 Edge로 직접 �
 
 관리센터 소스는 web/, 테스트는 tests/에 있다. Node와 Chrome이 있는 로컬 개발 복사본에서 npm ci 후 node web/build.cjs, node tests/ui.cjs 순서로 실행한다. 빌드 시 HTML과 web/NOTICE.txt를 생성한다. 의존성 설치는 OneDrive 바깥의 개발 복사본에서 권장한다. 테스트는 임시 브라우저에서 가상 입력만 쓴다. 기본값과 검증 규칙은 web/policy.ts에서 관리한다.
 
-[공통 계좌·잔고 계약](docs/15-interfaces.md)은 관리센터와 분리된 Python 모듈이다. 프로젝트 루트에서 아래 명령으로 [T01](docs/20-test-matrix.md#core-001-인수-기준)을 실행한다. Python 표준 라이브러리와 가상 응답만 사용하며 서버나 계좌 연결은 필요 없다.
+관리센터와 분리된 Python 모듈에서 [가상 설정 이전과 복원](docs/16-database.md), [두 증권사의 가상 잔고 조회와 권한 검사](docs/15-interfaces.md)를 시험할 수 있다. 프로젝트 루트에서 아래 명령으로 [T01~T03과 통합 시험](docs/20-test-matrix.md)을 실행한다. Python 3.11 표준 라이브러리와 가상 입력만 사용한다. 실제 자료, API 키, `.env`, SDK 설치, 서버나 계좌 연결은 필요 없다.
 
 ```powershell
-python -m unittest discover -s tests/unit/contracts -p "test_*.py" -v
+python -m unittest discover -v
 ```
 
 ## 개발용 복사본

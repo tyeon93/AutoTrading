@@ -44,6 +44,34 @@ assert orders_enabled is False
 - `ok`는 0 이상의 정수 잔고만 허용한다. 음수는 이 계약에서 해석이 정해지지 않아 거부한다. 0원으로 보정하지 않는다.
 - 오류 원문이 결과에 섞이지 않도록 `partial`은 `incomplete`, `unavailable`은 `timeout` 또는 `query_failed`만 허용한다. `missing`은 응답이 없을 때 집계가 부여한다.
 
+## API-001 가상 잔고 조회
+
+`backend.brokers`의 `VirtualReply(scope, observed_at, outcome, payload=None)`에 가상 응답 하나를 넘긴다. `query_balances(expected_scopes, replies)`는 한 회차를 대조한 `BalanceSummary`를 반환한다. `paper`와 `live`는 시험용 분류다. 두 환경 모두 실제 연결이나 주문 경로가 없다.
+
+| 가상 연결 | 예시에서 참고한 요약 필드 | 별도로 더하지 않는 값 |
+|---|---|---|
+| `kis` | [한국투자 국내주식 잔고 조회](https://github.com/tyeon93/open-trading-api/blob/main/examples_llm/domestic_stock/inquire_balance/chk_inquire_balance.py)의 `output2[0].tot_evlu_amt` 총평가금액 | 예수금 `dnca_tot_amt` |
+| `nh` | [NH PLUG 국내주식 잔고 조회](https://github.com/tyeon93/nhplug-sdk/blob/main/snippets/krstock/balance/chk_balance.py)의 `Output_0.tot_aet_amt` 총자산 | 예수금 `dca` |
+
+두 필드는 가상 합계 시험용이다. 실제 평가 기준의 일치 여부와 주문 가능액은 확인하지 않았다. 합계를 읽을 때 0 이상의 정수나 ASCII 숫자 문자열만 허용한다. 한 응답에 `output2`와 `Output_0`가 함께 있으면 어느 계좌의 요약인지 모호하므로 `query_failed`로 처리한다. 응답 원문을 보관하지 않는다.
+
+| 시험 입력 | 공통 계약 결과 |
+|---|---|
+| `ok`와 올바른 단일 요약 | 정상 금액 |
+| `ok`이나 금액이 잘못됐거나 요약이 없거나 모호함 | `unavailable` · `query_failed` |
+| `partial` | `partial` · `incomplete` |
+| `timeout`, `failed` | 각각 `unavailable` · `timeout`, `unavailable` · `query_failed` |
+| 요청 계좌에 응답 없음 | `missing` |
+
+[한국투자 연속 조회 예제](https://github.com/tyeon93/open-trading-api/blob/main/examples_llm/domestic_stock/inquire_balance/inquire_balance.py)와 [NH PLUG의 업무 응답·연속 조회 설명](https://github.com/tyeon93/nhplug-sdk/blob/main/README.md)을 참고했다. 가상 입력 작성자가 업무 성공과 마지막 페이지까지 확인한 상황에만 `ok`를 지정한다. NH의 `rsp_cd` 하나로 성공을 추정하지 않는다. 실제 응답 코드와 연속 조회 헤더 해석, 인증 및 호출은 API-001에 포함하지 않는다.
+
+## SEC-001 가상 권한과 승인
+
+- `backend.security.CredentialRef(scope, expires_at, status="unknown", read_allowed=False)`는 내부에서 참조 ID를 만든다. 키·토큰 입력란이 없고 브라우저 만료 일정과 분리한다. 호출자가 현재 시점의 가상 상태를 제공한다.
+- `is_allowed(ref, scope, "read", now=at)`는 동일한 환경·증권사·계좌에 명시적 조회 권한이 있고 `active`이며 만료 시각 전일 때만 참이다. 시각은 시간대를 포함해야 한다. 대상은 `kis`·`nh`의 `paper`·`live` 가상 범위다. 주문·출금 등 다른 동작은 항상 거부한다.
+- `ApprovalBook.open`은 한 계좌·정책 버전·유효 기간의 가상 검토 요청을 만든다. `decide`에서 인증과 범위를 확인하고, 연결 단절·시간 범위 이탈·정책 버전 변경·조건 상실 시 대기 요청을 무효화한다. 동일 객체 안에서 최초 유효 결정만 `recorded=True`다. 중복 제출 시 기존 결과를 반환하며 권한과 설정은 바뀌지 않는다.
+- 승인 기록은 프로세스 메모리 안에서만 유지한다. 새 객체에서는 이전 요청 ID를 거부한다. 실제 인증, 기기 간 동기화, 내구성 있는 감사 기록은 검증 범위 밖이다.
+
 ## 후속 계약
 
 | 경로 | 전달 항목 | 수신 측 확인 |

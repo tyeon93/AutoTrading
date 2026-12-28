@@ -4,7 +4,10 @@
 
 ## 현재와 목표
 
-현재 구현한 범위는 web/의 로컬 관리센터와 backend/contracts/의 [계좌·잔고 계약](15-interfaces.md)이다. 브라우저의 별칭·예정액은 계획 정보로만 쓴다. 공통 계약은 Python 표준 라이브러리로 가상 응답의 정상·누락·부분 조회·실패를 구분한다. 아래 모듈 간 연결과 DB는 후속 설계다.
+현재 구현한 범위는 web/의 로컬 관리센터와 Python 표준 라이브러리로 만든 오프라인 모듈이다. 브라우저의 별칭·예정액은 계획 정보로만 쓴다.
+
+- `backend/contracts/`의 [공통 계좌 범위](15-interfaces.md)를 `backend/database/`, `backend/brokers/`, `backend/security/`에서 사용한다. 각 모듈은 다른 두 모듈에 직접 의존하지 않는다.
+- [호환성 시험](../tests/integration/test_account_scopes.py)은 가상 설정 복원 후 그 계좌 범위를 조회 모형과 권한 모형에 각각 전달한다. 실제 관리센터 연결이나 아래 서비스 간 실행 흐름은 구현하지 않았다.
 
 ## 경계
 
