@@ -44,6 +44,18 @@
 | [T03 · SEC-001](../tests/unit/security/test_access.py) | 조회 권한과 주문 분리, 인증 만료 경계·취소·환경 불일치, 비밀 필드 거부, 동시 승인·거절 한 건 확정, 재시도·조건 상실·재시작 |
 | [계좌 범위 통합 시험](../tests/integration/test_account_scopes.py) | 복원한 계좌의 환경과 증권사 일치, 다른 환경의 일정 격리, 예정액과 조회 잔고 구분, 만료 일정의 인증 참조 사용 거부 |
 
+## INT-001 인수 기준
+
+프로젝트 루트에서 `python -m unittest tests.unit.api.test_offline tests.integration.test_offline_access tests.integration.test_offline_review -v`를 실행하고 전체 회귀 시험 `python -m unittest discover -v`를 별도로 실행한다.
+
+| 경로 | 확인할 결과 |
+|---|---|
+| [회차와 집계 · T01](../tests/unit/api/test_offline.py) | 저장된 모든 대상이 포함된다. 시간대가 다른 동일 시각과 양 끝은 허용하고 이전 회차·미래·중복·타 계좌 입력은 거부한다. 닫힌 저장소나 빈 대상에서 합계를 만들지 않는다. |
+| [저장소 복원과 장애 · T01·T02](../tests/integration/test_offline_review.py) | 동일 별칭과 내부 ID를 쓰는 두 증권사에서 정상 0원을 보존하고 다른 계좌가 오류·시간 초과·부분·누락이면 합계는 미확인이다. 복구하면 현재 응답만 합산한다. 미지원 계좌나 이전 실패로 집계 범위가 줄지 않는다. |
+| [권한 경계 · T03](../tests/integration/test_offline_access.py) | 만료·취소·권한 미확인 시 이미 제공된 응답도 금액을 노출하지 않는다. 일정과 승인 결과로 조회 권한을 대체하지 않는다. |
+
+모든 상태에서 주문과 위험 확대는 불가하다. 정상 조회로 회복해도 기본 잠금이 유지되어야 한다.
+
 ## 기존 화면 시험
 
 web/ 변경 시 개발 복사본에서 의존성 준비 후 `node web/build.cjs`와 `node tests/ui.cjs`를 순서대로 실행한다. Chrome과 테스트 전용 가상 입력을 사용한다. 브라우저 저장 형식 변경 시 이전 버전 복구 시험을 추가한다.

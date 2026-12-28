@@ -72,6 +72,49 @@ assert orders_enabled is False
 - `ApprovalBook.open`은 한 계좌·정책 버전·유효 기간의 가상 검토 요청을 만든다. `decide`에서 인증과 범위를 확인하고, 연결 단절·시간 범위 이탈·정책 버전 변경·조건 상실 시 대기 요청을 무효화한다. 동일 객체 안에서 최초 유효 결정만 `recorded=True`다. 중복 제출 시 기존 결과를 반환하며 권한과 설정은 바뀌지 않는다.
 - 승인 기록은 프로세스 메모리 안에서만 유지한다. 새 객체에서는 이전 요청 ID를 거부한다. 실제 인증, 기기 간 동기화, 내구성 있는 감사 기록은 검증 범위 밖이다.
 
+## INT-001 오프라인 잔고 검토
+
+프로젝트 루트에서 실행할 수 있는 가상 예시다. `sample_settings()`에는 별칭이 같은 두 모의 계좌와 별도 실전 분류 계좌가 들어 있다. 실전 분류도 가상 자료다.
+
+```python
+from datetime import datetime, timedelta, timezone
+from backend.api import review_balances
+from backend.brokers import VirtualReply
+from backend.database import SettingsStore
+from backend.security import CredentialRef
+from tests.integration.test_account_scopes import sample_settings
+
+at = datetime(2026, 12, 29, tzinfo=timezone.utc)
+with SettingsStore() as store:
+    plans = store.migrate("demo", sample_settings()).accounts
+    a, b = (p.scope for p in plans if p.scope.environment == "paper")
+    refs = [CredentialRef(s, at + timedelta(minutes=1), "active", True) for s in (a, b)]
+    replies = [
+        VirtualReply(a, at, "ok", {"output2": [{"tot_evlu_amt": "0"}]}),
+        VirtualReply(b, at, "timeout"),
+    ]
+    result = review_balances(store, "demo", "paper", refs, replies, started_at=at, now=at)
+
+assert result.status == "partial" and result.summary.total_krw is None
+assert result.summary.snapshots[0].balance_krw == 0
+assert result.reasons == ((b, "timeout"),)
+assert not result.order_allowed and not result.risk_increase_allowed
+```
+
+### 입력과 판정
+
+- 저장된 원본 한 건과 환경 하나(`paper` 또는 `live`)를 명시한다. 해당 환경의 모든 계좌가 집계 대상이다. `credentials`와 `replies`는 리스트 또는 튜플로 넘긴다. 원본 미등록, 빈 대상, 범위 밖 입력, 계좌별 중복 참조·응답은 거부한다.
+- 호출자가 시간대가 있는 회차 시작 시각 `started_at`과 판정 시각 `now`를 지정한다. UTC 기준 양 끝을 포함한 구간 밖의 응답이나 역전된 구간은 거부한다. 허용 지연 시간은 따로 정하지 않았다. 시간 구간이 겹치면 호출자가 회차별 응답을 구분해야 한다.
+- 수기 일정이나 승인 결과로 조회 권한을 부여하지 않는다. 일정 연결 보류는 계획 정보로 유지한다. 실제 판정에는 `now` 시점의 가상 인증 참조를 사용한다. 미지원 증권사에는 인증 참조와 응답을 만들지 않는다.
+
+| `BalanceReview` 결과 | 의미 |
+|---|---|
+| `summary` | 전체 계좌 기준의 `BalanceSummary`. 허용된 스냅샷만 담고 모든 계좌가 정상일 때만 원 단위 합계를 제공한다. |
+| `reasons` | 저장 순서의 계좌별 사유. 공통 집계에서 응답이 없는 `missing` 중 인증 만료·권한 미확인은 `read_denied`, KB·신한은 `unsupported_broker`로 구분한다. 조회 실패·시간 초과·부분 응답은 기존 코드를 유지한다. |
+| `status` | 모두 정상은 `complete`, 그 외 정상 또는 부분 응답이 하나라도 있으면 `partial`, 나머지는 `unavailable`이다. |
+| `order_blocks` | 항상 `orders_disabled`가 있으며 합계 미확인이면 `balance_incomplete`가 추가된다. |
+| `order_allowed`, `risk_increase_allowed` | 두 값은 항상 `False`다. |
+
 ## 후속 계약
 
 | 경로 | 전달 항목 | 수신 측 확인 |
