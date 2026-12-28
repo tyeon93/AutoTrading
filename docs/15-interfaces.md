@@ -1,8 +1,8 @@
-# 15 · 모듈 간 공통 계약 초안
+# 15 · 모듈 간 공통 계약
 
 [계좌 정책](07-api.md) · [위험 정책](02-policy.md) · [저장 구조](16-database.md)
 
-## CORE-001에서 고정할 범위
+## CORE-001 계좌와 잔고
 
 | 계약 | 필수 요소 | 검증 규칙 |
 |---|---|---|
@@ -14,6 +14,35 @@
 - ok는 금액 필수, 오류 없음이다. 0원도 정상이다. partial과 unavailable은 현재 확정 금액을 비우고 사유를 남긴다. 이전 성공값은 기준 시각과 함께 별도 표시하며 합산하지 않는다.
 - 계좌 ID는 내부 가상 식별자다. 별칭이나 실제 계좌번호를 식별 키로 쓰지 않는다. 시간 비교는 같은 기준으로 변환하고 표시는 한국시간을 쓴다. 실수 금액과 참·거짓을 정수 금액으로 받아들이지 않는다.
 - 가상 사례에서 paper의 demo-a 계좌 A가 0원, demo-b 계좌 A가 300원이면 합계는 300원이다. 후자 응답이 없으면 합계 미확인이다. demo-b의 live 응답으로 보완하지 않는다.
+
+### Python에서 사용하는 방법
+
+`backend.contracts`의 공개 계약을 사용한다. 아래는 [T01 통합 시험](../tests/unit/contracts/test_contract_flow.py)과 같은 가상 예시다.
+
+```python
+from datetime import datetime, timezone
+from backend.contracts import AccountScope, BalanceSnapshot, BalanceSummary, orders_enabled
+
+a = AccountScope("paper", "demo-a", "A")
+b = AccountScope("paper", "demo-b", "A")
+at = datetime(2026, 12, 28, tzinfo=timezone.utc)
+zero = BalanceSnapshot(a, "ok", at, 0)
+other = BalanceSnapshot(b, "ok", at, 300)
+assert BalanceSummary([a, b], [other, zero]).total_krw == 300
+
+result = BalanceSummary([a, b], [zero])
+assert not result.complete and result.total_krw is None
+assert result.reasons == ((b, "missing"),)
+assert orders_enabled is False
+```
+
+호출자는 한 번의 조회에 속한 요청과 응답을 리스트나 튜플로 전달한다. 집계는 과거 조회를 저장하거나 시각만으로 응답의 최신성을 판정하지 않는다. 요청과 응답은 튜플로 보관하며 `complete`, `total_krw`, `reasons`는 입력에서 계산한다. 사유는 요청 순서대로 미확인 계좌와 분류 코드를 짝지어 반환한다.
+
+다음은 CORE-001의 입력 검증을 위한 구현 선택이다. 실제 증권사별 원문 변환과 계좌 권한은 후속 작업에서 검증한다.
+
+- 내부 식별자는 대소문자를 구분하며 공백과 제어문자를 거부한다. `simulation` 환경은 전용 `broker_id="simulation"`만 사용한다. 실전·증권사 모의에서 이 ID를 사용할 수 없다.
+- `ok`는 0 이상의 정수 잔고만 허용한다. 음수는 이 계약에서 해석이 정해지지 않아 거부한다. 0원으로 보정하지 않는다.
+- 오류 원문이 결과에 섞이지 않도록 `partial`은 `incomplete`, `unavailable`은 `timeout` 또는 `query_failed`만 허용한다. `missing`은 응답이 없을 때 집계가 부여한다.
 
 ## 후속 계약
 
