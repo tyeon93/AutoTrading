@@ -1,0 +1,4 @@
+# 이 프로젝트의 총괄 대화를 제외한 동시 서브에이전트 상한
+[agents]
+enabled = true
+max_concurrent_threads_per_session = 3

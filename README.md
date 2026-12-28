@@ -16,3 +16,7 @@ Windows 탐색기에서 **관리센터.html**을 Chrome 또는 Edge로 직접 �
 ## 개발자용
 
 소스는 web/, 테스트는 tests/에 있다. Node와 Chrome이 있는 로컬 개발 복사본에서 npm ci 후 node web/build.cjs, node tests/ui.cjs 순서로 실행한다. 빌드 시 HTML과 web/NOTICE.txt를 생성한다. 의존성 설치는 OneDrive 바깥의 개발 복사본에서 권장한다. 테스트는 임시 브라우저에서 가상 입력만 쓴다. 기본값과 검증 규칙은 web/policy.ts에서 관리한다.
+
+## 개발용 복사본
+
+새 대화에서는 [인계와 시작 지시문](docs/21-development-log.md), [작업 목록](docs/19-development-tasks.md), [에이전트 배정표](docs/18-agent-roles.md)를 확인한다. 개발 파일은 이 복사본에서 관리한다. 브라우저의 기존 저장값은 폴더 복사만으로 이전되지 않는다.
