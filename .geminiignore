@@ -1,0 +1,18 @@
+# 비밀 및 운영 자료는 개발 문맥에서 제외한다.
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+*.sqlite*
+*.db
+secrets/
+data/
+backups/
+logs/
+# 생성물과 의존성은 소스에서 확인한다.
+관리센터.html
+node_modules/
+.venv/
+__pycache__/
