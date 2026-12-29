@@ -1,4 +1,4 @@
-"""INT-001 · 저장된 한 환경의 계좌 전체를 기준으로 가상 조회를 판정한다."""
+"""INT-001·API-002 · 저장된 한 환경의 계좌 전체를 기준으로 가상 조회를 판정한다."""
 
 import sqlite3
 from dataclasses import dataclass
@@ -96,17 +96,37 @@ def _by_scope(
     return indexed
 
 
-def review_balances(
+@dataclass(frozen=True, slots=True)
+class _ReviewScope:
+    scopes: tuple[AccountScope, ...]
+    blocked: dict[AccountScope, str]
+    start: datetime
+    end: datetime
+
+    def check_time(self, observed_at: datetime) -> None:
+        if not self.start <= _utc(observed_at) <= self.end:
+            raise ValueError("현재 조회 회차에 속하지 않는 응답입니다.")
+
+    def summarize(self, responses: dict[AccountScope, brokers.VirtualReply]) -> BalanceReview:
+        readable = [s for s in self.scopes if s not in self.blocked]
+        snapshots = ()
+        if readable:
+            visible = [responses[s] for s in readable if s in responses]
+            snapshots = brokers.query_balances(readable, visible).snapshots
+        # 차단된 계좌도 합계의 필수 범위다.
+        summary = BalanceSummary(self.scopes, snapshots)
+        reasons = tuple((s, self.blocked.get(s, code)) for s, code in summary.reasons)
+        return BalanceReview(summary, reasons)
+
+
+def _prepare(
     store: SettingsStore,
     source_id: str,
     environment: Literal["paper", "live"],
     credentials: list[security.CredentialRef] | tuple[security.CredentialRef, ...],
-    replies: list[brokers.VirtualReply] | tuple[brokers.VirtualReply, ...],
-    *,
     started_at: datetime,
     now: datetime,
-) -> BalanceReview:
-    """조회 회차와 범위를 대조한 뒤 읽기 권한이 있는 계좌만 가상 조회한다."""
+) -> _ReviewScope:
     if type(store) is not SettingsStore:
         raise TypeError("가상 설정 저장소가 필요합니다.")
     if type(environment) is not str or environment not in ("paper", "live"):
@@ -125,30 +145,64 @@ def review_balances(
     if not scopes:
         raise ValueError("선택한 환경에 조회할 계좌가 없습니다.")
 
-    # 권한이 없어 제외할 응답도 다른 회차나 범위의 입력을 섞을 수 없다.
-    expected = set(scopes)
-    refs = _by_scope(credentials, security.CredentialRef, expected)
-    responses = _by_scope(replies, brokers.VirtualReply, expected)
-    for reply in responses.values():
-        if not start <= _utc(reply.snapshot.observed_at) <= end:
-            raise ValueError("현재 조회 회차에 속하지 않는 응답입니다.")
-
-    readable = []
+    refs = _by_scope(credentials, security.CredentialRef, set(scopes))
     blocked = {}
     for scope in scopes:
         if scope.broker_id not in _SUPPORTED_BROKERS:
             blocked[scope] = "unsupported_broker"
         elif not security.is_allowed(refs.get(scope), scope, "read", now=end):
             blocked[scope] = "read_denied"
-        else:
-            readable.append(scope)
+    return _ReviewScope(scopes, blocked, start, end)
 
-    snapshots = ()
-    if readable:
-        visible = [responses[scope] for scope in readable if scope in responses]
-        snapshots = brokers.query_balances(readable, visible).snapshots
 
-    # 차단된 계좌도 전체 합계의 필수 범위다. 조회 권한을 가진 일부만으로 확정하지 않는다.
-    summary = BalanceSummary(scopes, snapshots)
-    reasons = tuple((scope, blocked.get(scope, code)) for scope, code in summary.reasons)
-    return BalanceReview(summary, reasons)
+def review_balances(
+    store: SettingsStore,
+    source_id: str,
+    environment: Literal["paper", "live"],
+    credentials: list[security.CredentialRef] | tuple[security.CredentialRef, ...],
+    replies: list[brokers.VirtualReply] | tuple[brokers.VirtualReply, ...],
+    *,
+    started_at: datetime,
+    now: datetime,
+) -> BalanceReview:
+    """조회 회차와 범위를 대조한 뒤 읽기 권한이 있는 계좌만 가상 조회한다."""
+    review = _prepare(store, source_id, environment, credentials, started_at, now)
+    responses = _by_scope(replies, brokers.VirtualReply, set(review.scopes))
+    for reply in responses.values():
+        review.check_time(reply.snapshot.observed_at)
+    return review.summarize(responses)
+
+
+def review_pages(
+    store: SettingsStore,
+    source_id: str,
+    environment: Literal["paper", "live"],
+    credentials: list[security.CredentialRef] | tuple[security.CredentialRef, ...],
+    pages: list[brokers.BalancePage] | tuple[brokers.BalancePage, ...],
+    *,
+    round_id: str,
+    started_at: datetime,
+    now: datetime,
+) -> BalanceReview:
+    """한 회차의 가상 연속 응답 중 허용된 계좌만 증권사별로 처리한다."""
+    review = _prepare(store, source_id, environment, credentials, started_at, now)
+    if type(round_id) is not str or not round_id.strip() or not round_id.isprintable():
+        raise ValueError("조회 회차 식별자가 필요합니다.")
+    if type(pages) not in (tuple, list):
+        raise TypeError("가상 페이지 목록이나 튜플이 필요합니다.")
+    grouped: dict[AccountScope, list[brokers.BalancePage]] = {}
+    expected = set(review.scopes)
+    for page in pages:
+        if type(page) is not brokers.BalancePage:
+            raise TypeError("가상 잔고 페이지가 필요합니다.")
+        if page.round_id != round_id or page.scope not in expected:
+            raise ValueError("조회 회차 또는 계좌 범위가 일치하지 않습니다.")
+        review.check_time(page.observed_at)
+        group = grouped.setdefault(page.scope, [])
+        if page.number != len(group) + 1:
+            raise ValueError("계좌별 조회 페이지가 중복되거나 순서가 맞지 않습니다.")
+        group.append(page)
+    return review.summarize({
+        scope: brokers.normalize_pages(group)
+        for scope, group in grouped.items() if scope not in review.blocked
+    })
