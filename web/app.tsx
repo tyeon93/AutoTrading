@@ -1,10 +1,28 @@
 import React,{useState as use, useEffect} from 'react'
 import {createRoot} from 'react-dom/client'
+import {BalanceDemo} from './BalanceDemo'
 import {ChartNoAxesCombined,LayoutDashboard,Wallet,KeyRound,SlidersHorizontal,Plus,ArrowUpRight,ShieldCheck,Trash2,X,ChevronRight,CalendarDays,Clock3,Pencil,Check} from 'lucide-react'
 import {policies,brokers,Account,Key,Data,initial,fmt,today,left,state,sum,group,valid} from './policy'
 const storage='kr-stock-lab-1', tabs=['통합 현황','계좌 관리','비율 설정','API 만료 관리'], icons=[LayoutDashboard,Wallet,SlidersHorizontal,KeyRound]
 let raw:string|null=null, bad=false, start=initial
-try{raw=localStorage.getItem(storage);if(raw){start=JSON.parse(raw);if(!start.ratios.every(valid)||!Array.isArray(start.accounts)||!Array.isArray(start.keys))throw Error()}}catch{bad=true;start=initial}
+function readable(data:Data){
+ const row=(r:Account|Key)=>r && typeof r.id==='string' && typeof r.name==='string' &&
+   typeof r.mode==='string' && Number.isInteger(r.b) && brokers[r.b]!==undefined
+ return data && Number.isFinite(data.capital) && Number.isFinite(data.days) &&
+   Array.isArray(data.ratios) && data.ratios.length===initial.ratios.length &&
+   data.ratios.every((r,i)=>Array.isArray(r) && r.length===initial.ratios[i].length && valid(r,i)) &&
+   Array.isArray(data.accounts) && data.accounts.every(a=>row(a) && Number.isFinite(a.amount) && typeof a.key==='string') &&
+   Array.isArray(data.keys) && data.keys.every(k=>row(k) && typeof k.date==='string' &&
+     Array.isArray(k.history) && k.history.every((entry:unknown)=>typeof entry==='string'))
+}
+try{
+ raw=localStorage.getItem(storage)
+ if(raw!==null){
+   const data=JSON.parse(raw)
+   if(!readable(data))throw Error()
+   start=data
+ }
+}catch{bad=true;start=initial}
 function App(){
 const [d,set]=use(start),[page,nav]=use(0),[filter,F]=use(-1),[dialog,D]=use(0),[msg,M]=use(''),[error,E]=use(''),[_,tick]=use(0)
 const [row,R]=use<Account&Key>({} as Account&Key),[draft,T]=use(d)
@@ -47,6 +65,7 @@ return <><aside><strong><ChartNoAxesCombined/>주식 연구실</strong><nav>{tab
 {page===0?<><section className="stats">{['실전 운용 예정액','등록 계좌','API 확인 필요'].map((t,i)=><article key={t}><small>{t}</small><h2>{[fmt(total()),d.accounts.length+'개',warn+'건'][i]}</h2><small>{['목표 대비 '+fmt(Math.abs(diff))+(diff<0?' 초과':diff?' 미배정':' 차이'),new Set(d.accounts.map(a=>a.b)).size+'개 증권사 · 모의 포함',d.days+'일 이내 만료 · 만료됨 · 미확인'][i]}</small></article>)}</section>
 <section className="pair"><article>{title('목표 자금 배분',2)}<div className="alloc"><div className="ring" style={{background:'conic-gradient(#087f72 '+bal+'%, #6580d8 0)'}}><div><small>목표 원금</small><b>{fmt(d.capital)}</b></div></div><div className="grow">{['균형형','연구형'].map((t,i)=><div className="legend" key={t}><i className={i?'blue':''}/>{t} <b>{[bal,res][i]}%</b><small>{fmt(i?d.capital-bn:bn)}</small></div>)}</div></div></article>
 <article>{title('API 만료 일정',3)}{sorted.length?sorted.slice(0,3).map(keyline):empty(3)}</article></section>
+<BalanceDemo/>
 <article>{title('증권사별 계좌',1)}{brokers.map((b,i)=><button className="line" key={b} onClick={()=>go(1,i)}>{mark(i)}<div className="grow">{b}<small>계좌 {d.accounts.filter(a=>a.b===i).length}개</small></div><div className="right">{fmt(total(i))}<small>실전 예정액</small></div><ChevronRight/></button>)}</article></>:page===2?<><article className="banner"><b>목표 원금 {fmt(d.capital)}</b><p>균형형 {fmt(bn)} · 연구형 {fmt(d.capital-bn)}</p>비율은 계획값이며 계좌 간 이체 또는 주문이 실행되지 않습니다.</article>{policies.map(([t,labels],i)=><article key={t}><header><h2>{t}</h2><small>{group(i)?'합계 100%':'독립 한도'}</small></header><div className="fields">{labels.split(' ').map((l,j)=><div key={l}><small>{l}</small><b>{d.ratios[i][j]}%</b></div>)}</div></article>)}</>:<>
 <article className="banner">{page===1?<><b>실전 예정 {fmt(total(filter))} · 모의 {fmt(total(filter,'모의'))}</b><p>별칭과 예정액만 입력하세요. 모의 자금은 실전 합계에서 제외됩니다.</p></>:<><b>만료 {d.days}일 전부터 표시</b><p>발급처에서 확인한 만료일을 입력하세요. 알림은 이 화면에서만 표시하며 키를 자동 갱신하지 않습니다.</p><button className="link" onClick={()=>open(2)}>알림 기준 변경 <Pencil/></button></>}</article>
 <div className="filters">{['전체',...brokers].map((b,i)=><button key={b} onClick={()=>F(i-1)} className={filter===i-1?'chosen':''}>{b}</button>)}</div>

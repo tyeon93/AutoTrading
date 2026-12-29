@@ -6,11 +6,36 @@ try{
 const p=await browser.newPage({viewport:{width:1360,height:960}})
 p.setDefaultTimeout(3000)
 const errors=[]
+const outbound=[]
 p.on('pageerror',e=>errors.push(e.message))
+await p.route(/^https?:/,route=>{outbound.push(route.request().method());return route.abort()})
 await p.goto(require('url').pathToFileURL(require('path').resolve('관리센터.html')).href)
 const click=name=>p.getByRole('button',{name,exact:true}).first().click()
 const form=p.locator('dialog'), input=s=>form.getByLabel(s),save=()=>click('저장')
 const expect=async s=>assert((await p.locator('body').innerText()).includes(s),s)
+const stored=()=>p.evaluate(()=>localStorage.getItem('kr-stock-lab-1'))
+const demo=p.getByRole('article',{name:'가상 잔고 조회'})
+async function verifyDemo(){
+ const before=await stored()
+ const rows=demo.locator('tbody tr'), total=demo.locator('tfoot td')
+ const verify=async (name,expected,balances)=>{
+   const button=demo.getByRole('button',{name,exact:true})
+   await button.click()
+   assert.equal(await button.getAttribute('aria-pressed'),'true')
+   assert.equal(await total.innerText(),expected)
+   assert.deepEqual(await rows.locator('td:last-child').allTextContents(),balances)
+   assert.match(await demo.innerText(),/주문 및 위험 확대 차단/)
+   assert.equal(await stored(),before)
+ }
+ assert.match(await demo.innerText(),/10:30 KST/)
+ assert.deepEqual(await rows.locator('th').allTextContents(),['한국투자증권 · A','NH투자증권 · B'])
+ assert.deepEqual(await rows.locator('td:nth-child(2)').allTextContents(),['400원','600원'])
+ await verify('전체 조회','300원',['0원','300원'])
+ await verify('권한 없음','미확인',['미확인조회 권한 없음','미확인조회 권한 없음'])
+ await verify('부분 조회','미확인',['0원','미확인시간 초과'])
+}
+assert.equal(await stored(),null)
+await verifyDemo()
 await click('API 만료 관리')
 await click('만료 일정 추가')
 await input('별칭').fill('시세용')
@@ -48,9 +73,39 @@ await expect('비율과 합계를 확인하세요')
 await input('운용 자금 연구형').fill('45')
 await save()
 await expect('2,750,000원')
+const existing=await stored()
+await p.reload()
+await verifyDemo()
+assert.equal(await stored(),existing)
+await expect('3,000,000원')
+await expect('2,750,000원')
 await p.setViewportSize({width:390,height:844})
+await verifyDemo()
 for(let i=0;i<4;i++){await p.locator('nav button').nth(i).click();assert(await p.evaluate(()=>document.body.scrollWidth<=innerWidth))}
+const saved=JSON.parse(existing)
+const malformed=[
+ '{',
+ JSON.stringify({...saved,ratios:[]}),
+ JSON.stringify({...saved,accounts:[null]}),
+ JSON.stringify({...saved,keys:[{...saved.keys[0],history:null}]}),
+]
+for(const damaged of malformed){
+ await p.evaluate(value=>localStorage.setItem('kr-stock-lab-1',value),damaged)
+ await p.reload()
+ await expect('저장이 차단되었습니다')
+ await verifyDemo()
+ await click('계좌 추가')
+ await input('별칭').fill('임시')
+ await save()
+ await expect('저장 실패')
+ assert.equal(await stored(),damaged)
+}
+await p.evaluate(value=>localStorage.setItem('kr-stock-lab-1',value),existing)
+await p.reload()
+await expect('3,000,000원')
+assert.equal(await p.getByRole('alert').count(),0)
+assert.deepEqual(outbound,[])
 assert.deepEqual(errors,[])
-console.log('PASS: accounts, environments, totals, expiry, history, ratios, reload, mobile width')
+console.log('PASS: accounts, environments, totals, expiry, history, ratios, reload, mobile width, offline balances, storage isolation')
 }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

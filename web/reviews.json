@@ -1,0 +1,72 @@
+{
+  "environment": "paper",
+  "asOf": "2026-12-28T10:30:00+09:00",
+  "cases": [
+    {
+      "status": "partial",
+      "total": null,
+      "orderAllowed": false,
+      "riskIncreaseAllowed": false,
+      "accounts": [
+        {
+          "broker": "kis",
+          "id": "a",
+          "planned": 400,
+          "balance": 0,
+          "reason": null
+        },
+        {
+          "broker": "nh",
+          "id": "b",
+          "planned": 600,
+          "balance": null,
+          "reason": "timeout"
+        }
+      ]
+    },
+    {
+      "status": "complete",
+      "total": 300,
+      "orderAllowed": false,
+      "riskIncreaseAllowed": false,
+      "accounts": [
+        {
+          "broker": "kis",
+          "id": "a",
+          "planned": 400,
+          "balance": 0,
+          "reason": null
+        },
+        {
+          "broker": "nh",
+          "id": "b",
+          "planned": 600,
+          "balance": 300,
+          "reason": null
+        }
+      ]
+    },
+    {
+      "status": "unavailable",
+      "total": null,
+      "orderAllowed": false,
+      "riskIncreaseAllowed": false,
+      "accounts": [
+        {
+          "broker": "kis",
+          "id": "a",
+          "planned": 400,
+          "balance": null,
+          "reason": "read_denied"
+        },
+        {
+          "broker": "nh",
+          "id": "b",
+          "planned": 600,
+          "balance": null,
+          "reason": "read_denied"
+        }
+      ]
+    }
+  ]
+}
