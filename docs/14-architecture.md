@@ -7,7 +7,9 @@
 현재 구현한 범위는 web/의 로컬 관리센터와 Python 표준 라이브러리로 만든 오프라인 모듈이다. 브라우저의 별칭·예정액은 계획 정보로만 쓴다.
 
 - `backend/contracts/`의 [공통 계좌 범위](15-interfaces.md)를 `backend/database/`, `backend/brokers/`, `backend/security/`에서 사용한다. 각 모듈은 다른 두 모듈에 직접 의존하지 않는다.
-- [호환성 시험](../tests/integration/test_account_scopes.py)은 복원한 계좌 범위를 각 모형에 따로 전달한다. INT-001에서 [오프라인 조합 모듈](../backend/api/offline.py)이 세 모듈을 한 회차로 연결한다. 서버나 화면 연동은 없다.
+- [호환성 시험](../tests/integration/test_account_scopes.py)은 복원한 계좌 범위를 각 모형에 따로 전달한다. INT-001에서 [오프라인 조합 모듈](../backend/api/offline.py)이 세 모듈을 한 회차로 연결한다. WEB-001은 같은 검토 결과를 [가상 사례](../web/reviews.json)로 미리 만들어 표시한다. 브라우저에서 Python이나 증권사에 접속하지 않는다.
+- API-002는 같은 권한 검사와 집계 규칙을 연속 조회에 적용한다. 조회 회차 식별자와 시각을 모두 대조하고 허용 계좌의 페이지만 어댑터에 넘긴다.
+- [시장 자료](../backend/market_data/)는 정정본과 사용 가능 시각을 보존한다. [원장](../backend/portfolio/)과 [운영 점검](../backend/operations/)은 자동 실행 경로 없이 확인된 가상 입력을 받는다. [통합 시험](20-test-matrix.md)에서 복구본으로 당시 체결 금액을 대조하고 백업 실패와 재기동을 재현한다.
 
 ## 경계
 

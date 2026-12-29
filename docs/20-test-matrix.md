@@ -56,6 +56,18 @@
 
 모든 상태에서 주문과 위험 확대는 불가하다. 정상 조회로 회복해도 기본 잠금이 유지되어야 한다.
 
+## INT-001 이후 가상 통합 시험
+
+루트에서 `python -B -S -m unittest discover -s tests -t .`로 기존 시험과 다음 항목을 함께 실행한다. 화면 검증은 아래 명령으로 별도 실행한다.
+
+| 작업 | 정상과 실패 경로 |
+|---|---|
+| API-002 · T01·T03 | [가상 연속 응답](../tests/unit/brokers/test_pages.py)과 [권한별 집계](../tests/integration/test_page_reviews.py)에서 만료 시 어댑터 호출 0건, 회차·환경·순번 불일치 거부, 연속 페이지 금액 중복 방지 |
+| WEB-001 · T02 | [예시 대조](../tests/integration/test_web_reviews.py)에서 가상 자료와 INT-001 결과 일치, [Chrome 시험](../tests/ui.cjs)에서 저장소 격리·재로드·손상 자료 보존·모바일 폭·외부 HTTP 요청 0건 |
+| DATA-001 · T04 | [재생과 복구](../tests/unit/market_data/test_archive.py), [공간 예약](../tests/unit/market_data/test_capacity.py)에서 시점별 정정·중복, 예약 경쟁·임시본·필수 여유·측정 실패 확인 |
+| OPS-001 · T05 | [종료·재개](../tests/unit/operations/test_decisions.py)와 [비상 로그](../tests/unit/operations/test_journal.py)에서 미응답·장애 경계와 손상 기록 보존. [백업 실패 후 복원](../tests/integration/test_archive_recovery.py) 및 [부분 조회 후 재개 차단](../tests/integration/test_offline_recovery.py) 대조 |
+| LEDGER-001 · T06 | [체결과 대조](../tests/unit/portfolio/test_ledger.py), [월말 정산](../tests/unit/portfolio/test_settlement.py)에서 비용 정정·승인액·수동분·이월·중복 방지 확인. [복원 자료와 원장](../tests/integration/test_replay_ledger.py)에서 정정 이후에도 과거 매입 원가 보존 |
+
 ## 기존 화면 시험
 
 web/ 변경 시 개발 복사본에서 의존성 준비 후 `node web/build.cjs`와 `node tests/ui.cjs`를 순서대로 실행한다. Chrome과 테스트 전용 가상 입력을 사용한다. 브라우저 저장 형식 변경 시 이전 버전 복구 시험을 추가한다.

@@ -115,6 +115,32 @@ assert not result.order_allowed and not result.risk_increase_allowed
 | `order_blocks` | 항상 `orders_disabled`가 있으며 합계 미확인이면 `balance_incomplete`가 추가된다. |
 | `order_allowed`, `risk_increase_allowed` | 두 값은 항상 `False`다. |
 
+## API-002 가상 연속 조회
+
+`backend.api.review_pages(store, source_id, environment, credentials, pages, round_id=..., started_at=..., now=...)`는 INT-001과 같은 `BalanceReview`를 돌려준다. 모의·실전 표시는 가상 입력 분류다. 회차 ID는 호출자가 매번 새로 정하고 내부 계좌 ID와 함께 실제 식별정보를 쓰지 않는다.
+
+1. `backend.brokers.BalancePage(scope, round_id, number, observed_at, success=..., payload=..., ...)`에 페이지별 업무 성공 여부를 명시한다. 원본 본문과 연속 키 원문은 보관하지 않는다. 실제 인증이나 서버 응답의 성공 여부를 판정하지 않는다.
+2. 시간 구간과 회차 ID, 계좌 범위, 1부터 시작하는 계좌별 순번을 확인한다. 같은 계좌의 응답 순서를 유지하면 여러 계좌가 교차해도 된다. 권한이 없으면 페이지 집계 대상에서 제외하고 계좌별 `read_denied`를 반환한다.
+3. [한국투자 예제](https://github.com/tyeon93/open-trading-api/blob/main/examples_llm/domestic_stock/inquire_balance/inquire_balance.py)와 [NH 예제](https://github.com/tyeon93/nhplug-sdk/blob/main/snippets/krstock/balance/balance.py)를 참고했다. 시험에서는 한국투자 `tr_cont` M/F를 연속, D/E를 종료로 가정한다. NH는 `cts_flag` Y와 연속 키, N과 빈 키를 구분한다. `rsp_cd` 단독으로 성공을 추정하지 않는다.
+4. 계좌 전체 금액은 페이지마다 더하지 않는다. 합계 충돌이나 형식 오류는 조회 실패, 다음 페이지가 남은 상태는 부분 응답이다. [통합 예시](../tests/integration/test_page_reviews.py)에서 시각이 같은 다른 회차, 만료 경계, 0원과 응답 누락을 확인한다. 실제 환경별 지원과 판정 조건은 [LINK-01](22-open-issues.md)에 남긴다.
+
+## DATA-001 시점 재생과 용량
+
+- `MarketArchive.collect(MarketEvent(...))`는 출처·거래소·종목·주기·관측 시각·수정 여부·순번별 버전을 저장한다. 동일 버전 재수집은 최초 수신 시각을 유지하고 원본 충돌은 거부한다. 틱에는 순번이 필요하다.
+- 관측·발표·수신·사용 가능 순서를 확인한다. 시각 불명 자료는 다음 확정 시각을 입력할 때까지 반입하지 않는다. `replay(as_of)`는 그때까지 사용 가능했던 가장 높은 버전만 반환한다. `backup()`과 `MarketArchive.restore(blob)`는 체크섬과 이력 재구성 결과를 대조하며 이전 인스턴스를 덮어쓰지 않는다.
+- 드라이브마다 한 프로세스 안에서 `DriveBudget` 하나를 공유한다. 가상 측정값 기준으로 총 바이트의 절반에서 프로그램 점유량을 뺀 값과 실제 여유 중 작은 쪽을 쓴다. 필수 여유와 미기록 예약을 먼저 뺀 뒤 `reserve`로 임시본까지 포함해 예약한다. 실패 시 `release`, 완료 시 `commit`으로 정산한다. 측정 불명은 추가 예약 불가다.
+
+## OPS-001 장애와 재개
+
+- `EmergencyLog`는 임시 하위 폴더에서 실행별·한국 날짜별로 작업과 단계 코드만 기록한다. 정상 종료 전에 중단한 실행은 `reports`로 확인한다. 마지막 정상 기록 이후는 미확인이다. 과거 로그는 복구 검증과 사용자 확인을 모두 기록하고 정상 종료할 때만 정리한다.
+- `assess_shutdown`은 가동 시작 요일의 연구 마감과 종료 보류 사유를 반환한다. `HeartbeatMonitor`는 예정 가동 구간의 미응답 경보만 계산한다. `assess_recovery`는 단절 기간과 동시 장애에 따른 점검을 합친다. 점검 통과와 재개 승인을 구분하며 주문·재전송·전원 조작·알림 전송은 실행하지 않는다.
+
+## LEDGER-001 원장과 마감
+
+- `Ledger(scopes, month)`는 한 환경의 계좌를 지정한 단일 작성자용 메모리 원장이다. `cash_event`로 입금과 전략 배정을 구분하고 `fill`로 계좌·종목·전략 또는 수동 거래별 이동평균과 비용을 기록한다. 계좌별 동일 사건 재입력은 중복 반영하지 않는다. `confirm_costs`는 원체결을 남기고 차액을 반영한다.
+- 일반 지출은 `expense`, 운영비 적립액 사용이 확인된 지출은 `operating_expense`로 구분한다. 적립액 사용 시 현금과 운영비 잔액을 줄이고 지출을 한 번만 반영한다. 예비금은 자동 사용하지 않는다. 잘못된 사건이 들어오면 해당 계좌의 대조 결과와 기존 월말 승인안을 폐기한다.
+- `reconcile`에는 기준 시점이 같은 현금과 종목별 수량을 전달한다. 잔고 총평가액으로 현금을 대체하지 않는다. 모든 대상 대조 후 `preview(AllocationPolicy(...))`로 월말 실현 손익과 이월액을 검토한다. 비율·상한은 시험 입력이며 실전 설정이 아니다. `close`로 보류하거나 위험·가용 자금 확인 후 가상 승인한다. 과거 승인안은 재사용할 수 없다.
+
 ## 후속 계약
 
 | 경로 | 전달 항목 | 수신 측 확인 |
